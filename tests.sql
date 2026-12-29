@@ -76,6 +76,10 @@ SELECT 'one-screen report totals match the alerts table', IF(r = t AND t > 0, 'P
 FROM (SELECT (SELECT SUM(alerts) FROM v_security_report) AS r, (SELECT COUNT(*) FROM security_alerts) AS t) x;
 
 INSERT INTO test_results (test, result, detail)
+SELECT 'Power BI table keeps every login and alert', IF(v = '1047/27', 'PASS', 'FAIL'), v
+FROM (SELECT CONCAT(COUNT(DISTINCT log_id), '/', COUNT(alert_id)) AS v FROM v_powerbi) x;
+
+INSERT INTO test_results (test, result, detail)
 SELECT 'incidents opened for high-severity alerts only', IF(bad = 0 AND inc = 11, 'PASS', 'FAIL'),
        CONCAT(inc, ' incidents, ', bad, ' mismatches')
 FROM (SELECT SUM((a.severity = 'high') <> (i.incident_id IS NOT NULL)) AS bad, COUNT(i.incident_id) AS inc

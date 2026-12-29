@@ -127,6 +127,20 @@ SELECT finding, severity,
 FROM v_alert_details
 GROUP BY finding, severity;
 
+-- One flat table for Power BI: every login, plus its alert if it has one. A login
+-- that triggered two rules appears twice, so count logins with distinct log_id.
+CREATE OR REPLACE VIEW v_powerbi AS
+SELECT l.log_id, l.logged_at, DATE(l.logged_at) AS login_date, HOUR(l.logged_at) AS login_hour,
+       u.username, ip.address AS ip_address, ip.country, d.device_type,
+       l.outcome, l.source,
+       a.alert_id, a.finding, a.severity, a.details, a.incident_id, a.incident_status
+FROM login_logs l
+JOIN users u         ON u.user_id = l.user_id
+JOIN ip_addresses ip ON ip.ip_id = l.ip_id
+JOIN devices d       ON d.device_id = l.device_id
+LEFT JOIN (SELECT sa.log_id, v.* FROM v_alert_details v
+           JOIN security_alerts sa ON sa.alert_id = v.alert_id) a ON a.log_id = l.log_id;
+
 -- ---------------------------------------------------------------------------
 -- Stored procedures and triggers
 -- ---------------------------------------------------------------------------
