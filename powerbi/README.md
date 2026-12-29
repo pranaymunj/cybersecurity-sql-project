@@ -6,9 +6,13 @@ Status: the data is ready. The dashboard itself is **planned**: it has not been 
 
 ## Load the data
 
-**In a browser (Mac or Windows).** Sign in at app.powerbi.com. Open **My workspace → New item → Semantic model → CSV → Upload file**, pick `security_logins.csv`, check the preview, then choose **Create a report**. ([Microsoft's steps](https://learn.microsoft.com/en-us/power-bi/connect-data/service-comma-separated-value-files))
+**Power BI Desktop (Windows only, no account needed).**
+1. Install Power BI Desktop from the Microsoft Store. If it asks you to sign in, close that window.
+2. Open a blank report, then **Home → Get data → Text/CSV**.
+3. Pick `security_logins.csv`, check the preview and click **Load**.
+4. Save as `Cybersecurity Dashboard.pbix`.
 
-**Power BI Desktop (Windows only).** **Get data → Text/CSV**, pick the file, **Load**.
+**In a browser (Mac or Windows).** This needs a work or college Microsoft account; Gmail is refused. At app.powerbi.com open **My workspace → New item → Semantic model → CSV → Upload file**, pick the file, then choose **Create a report**. ([Microsoft's steps](https://learn.microsoft.com/en-us/power-bi/connect-data/service-comma-separated-value-files))
 
 ## Build one page
 
@@ -28,6 +32,16 @@ One login triggered two rules, so it has two rows. Always count logins with **Co
 | Slicers | `source`, `severity` | |
 
 If a card differs from the expected number, check the aggregation first. The `source` slicer separates Kaggle rows from simulated attacks.
+
+How to add each visual in Power BI Desktop:
+
+1. Click an empty part of the page, then click the visual's icon in **Visualizations**.
+2. Drag the fields from **Data** into the visual's boxes.
+3. To change how a number is calculated, click the arrow beside the field and pick **Count** or **Count (Distinct)**. A very large number means it is still on **Sum**.
+4. To filter one visual, select it, drag the field into **Filters on this visual** and tick the values. For "is not blank", untick **(Blank)**.
+5. For the line chart, click the arrow beside `login_date` and choose `login_date` instead of **Date Hierarchy**, so it shows single days.
+
+To present, press **Ctrl+F1** to hide the ribbon, collapse the side panes, and click `simulated` in the `source` slicer to show every chart changing together.
 
 ## Refresh the file
 
