@@ -13,51 +13,51 @@ SET u.last_success_at = s.last_ok;
 
 -- View: per-user login summary.
 CREATE OR REPLACE VIEW login_summary AS
-SELECT u.user_id, u.username, u.department,
+SELECT u.user_id, u.username, u.home_country,
        COUNT(*) AS login_count,
        SUM(l.outcome = 'failure') AS failure_count
 FROM users u
 JOIN login_logs l ON l.user_id = u.user_id
-GROUP BY u.user_id, u.username, u.department;
+GROUP BY u.user_id, u.username, u.home_country;
 
 -- Subquery: users whose failures exceed the average per-user failure count.
-SELECT username, department, failure_count
+SELECT username, home_country, failure_count
 FROM login_summary
 WHERE failure_count > (SELECT AVG(failure_count) FROM login_summary)
 ORDER BY failure_count DESC;
 
--- Correlated subquery: users who never logged in from home broadband.
+-- Correlated subquery: users never seen on a known attacker IP.
 SELECT u.username
 FROM users u
 WHERE NOT EXISTS (SELECT 1 FROM login_logs l JOIN ip_addresses ip ON ip.ip_id = l.ip_id
-                  WHERE l.user_id = u.user_id AND ip.is_internal = 0);
+                  WHERE l.user_id = u.user_id AND ip.is_attack_ip = 1);
 
--- Window functions: failure rank within each department (DENSE_RANK) and
+-- Window functions: failure rank within each country (DENSE_RANK) and
 -- gap since the user's previous event (LAG).
-SELECT department, username, failure_count,
-       DENSE_RANK() OVER (PARTITION BY department ORDER BY failure_count DESC) AS dept_rank
+SELECT home_country, username, failure_count,
+       DENSE_RANK() OVER (PARTITION BY home_country ORDER BY failure_count DESC) AS country_rank
 FROM login_summary
-ORDER BY department, dept_rank
+ORDER BY home_country, country_rank
 LIMIT 15;
 
 SELECT l.log_id, l.logged_at, l.outcome,
        TIMESTAMPDIFF(SECOND, LAG(l.logged_at) OVER (ORDER BY l.logged_at, l.log_id), l.logged_at) AS seconds_since_prev
 FROM login_logs l
-WHERE l.user_id = 7 AND DATE(l.logged_at) = '2026-11-12'
+WHERE l.user_id = 1 AND DATE(l.logged_at) = '2020-02-12'
 ORDER BY l.logged_at;
 
 -- EXPLAIN: shows MySQL choosing idx_user_time for a user/time-range lookup.
 -- (Shows the plan only; no performance improvement was measured.)
 EXPLAIN SELECT * FROM login_logs
-WHERE user_id = 7 AND logged_at BETWEEN '2026-11-12' AND '2026-11-13';
+WHERE user_id = 1 AND logged_at BETWEEN '2020-02-12' AND '2020-02-13';
 
 -- Stored procedure with a parameter (defined in detections.sql).
-CALL user_timeline('sara07');
+CALL user_timeline('user_001');
 
 -- Transactional CRUD without keeping demonstration data.
 START TRANSACTION;
-INSERT INTO devices (device_id, user_id, device_name, device_type, is_managed)
-VALUES (999, 1, 'Temporary device', 'laptop', 1);
+INSERT INTO devices (device_id, user_id, device_name, device_type)
+VALUES (999, 1, 'Temporary device', 'desktop');
 UPDATE devices SET device_name = 'Temporary device (renamed)' WHERE device_id = 999;
 SELECT * FROM devices WHERE device_id = 999;
 DELETE FROM devices WHERE device_id = 999;

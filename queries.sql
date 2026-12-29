@@ -1,11 +1,19 @@
 -- Analysis outputs required by the project brief.
 -- Run after schema.sql, sample_data.sql, detections.sql, and CALL generate_alerts().
 
--- 0. Dataset overview.
-SELECT COUNT(*) AS events, SUM(outcome = 'failure') AS failures,
+-- 0. Everything on one screen: one row per finding, then every alert.
+SELECT * FROM v_security_report ORDER BY finding;
+
+SELECT finding, username, logged_at, address, country, details, source, incident_status
+FROM v_alert_details
+ORDER BY finding, logged_at;
+
+-- 0b. Dataset overview.
+SELECT source, COUNT(*) AS events, SUM(outcome = 'failure') AS failures,
        COUNT(DISTINCT user_id) AS users, COUNT(DISTINCT ip_id) AS ips,
        MIN(logged_at) AS first_event, MAX(logged_at) AS last_event
-FROM login_logs;
+FROM login_logs
+GROUP BY source;
 
 -- 1. Repeated failed logins (rolling 10-minute brute-force rule).
 SELECT u.username, ip.address, ip.country, b.logged_at AS threshold_reached_at, b.failures_10m
@@ -15,8 +23,8 @@ JOIN ip_addresses ip ON ip.ip_id = b.ip_id
 ORDER BY b.logged_at;
 
 -- 1b. Why a rolling window: the simpler calendar-hour rule (3+ failures in one
--- clock hour) also flags slow, spread-out failures, such as the planted user 30
--- decoy (25 minutes apart) and ordinary typo sessions. Compare the two rules:
+-- clock hour) also flags slow, spread-out failures, such as the simulated
+-- user_005 decoy (25 minutes apart). Compare the two rules:
 WITH hour_rule AS (
   SELECT DISTINCT user_id FROM login_logs WHERE outcome = 'failure'
   GROUP BY user_id, DATE_FORMAT(logged_at, '%Y-%m-%d %H') HAVING COUNT(*) >= 3
@@ -31,7 +39,7 @@ WHERE h.user_id IS NOT NULL OR r.user_id IS NOT NULL
 ORDER BY u.user_id;
 
 -- 2. IP-based patterns: activity per IP, ranked by failures.
-SELECT ip.address, ip.country, ip.is_internal,
+SELECT ip.address, ip.country, ip.is_attack_ip,
        COUNT(*) AS attempts,
        COUNT(DISTINCT l.user_id) AS distinct_users,
        SUM(l.outcome = 'failure') AS failures,
@@ -39,7 +47,7 @@ SELECT ip.address, ip.country, ip.is_internal,
        RANK() OVER (ORDER BY SUM(l.outcome = 'failure') DESC) AS failure_rank
 FROM login_logs l
 JOIN ip_addresses ip ON ip.ip_id = l.ip_id
-GROUP BY ip.ip_id, ip.address, ip.country, ip.is_internal
+GROUP BY ip.ip_id, ip.address, ip.country, ip.is_attack_ip
 HAVING failures > 0
 ORDER BY failure_rank, ip.address
 LIMIT 10;
@@ -61,7 +69,7 @@ FROM v_unusual_time t JOIN users u ON u.user_id = t.user_id
 ORDER BY t.logged_at;
 
 -- 4. Successful logins after failures.
-SELECT u.username, ip.address, ip.country, d.device_name, d.is_managed, s.logged_at, s.failures_10m
+SELECT u.username, ip.address, ip.country, d.device_name, s.logged_at, s.failures_10m
 FROM v_success_after_failures s
 JOIN users u         ON u.user_id = s.user_id
 JOIN ip_addresses ip ON ip.ip_id = s.ip_id

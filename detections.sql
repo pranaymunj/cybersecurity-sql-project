@@ -95,6 +95,53 @@ JOIN baseline b ON b.user_id = l.user_id
 WHERE l.outcome = 'success' AND HOUR(l.logged_at) < 6 AND b.night_share < 0.2;
 
 -- ---------------------------------------------------------------------------
+-- Reports. v_alert_details: every alert in one table. v_security_report: all
+-- outputs on one screen, one row per rule. Both are empty until
+-- generate_alerts() has run.
+-- ---------------------------------------------------------------------------
+CREATE OR REPLACE VIEW v_alert_details AS
+SELECT CASE a.rule_name
+         WHEN 'brute_force'            THEN '1. Repeated failed logins'
+         WHEN 'password_spray'         THEN '2. One IP, many users'
+         WHEN 'unusual_time'           THEN '3. Unusual login time'
+         WHEN 'success_after_failures' THEN '4. Success after failures'
+         WHEN 'impossible_travel'      THEN '5. Impossible travel'
+       END AS finding,
+       a.alert_id, a.rule_name, a.severity, u.username, l.logged_at,
+       ip.address, ip.country, a.details, l.source,
+       i.incident_id, i.status AS incident_status
+FROM security_alerts a
+JOIN login_logs l    ON l.log_id = a.log_id
+JOIN users u         ON u.user_id = l.user_id
+JOIN ip_addresses ip ON ip.ip_id = l.ip_id
+LEFT JOIN incidents i ON i.alert_id = a.alert_id;
+
+CREATE OR REPLACE VIEW v_security_report AS
+SELECT finding, severity,
+       COUNT(*) AS alerts,
+       SUM(source = 'kaggle') AS in_kaggle_data,
+       SUM(source = 'simulated') AS simulated,
+       COUNT(incident_id) AS incidents,
+       GROUP_CONCAT(DISTINCT IF(rule_name = 'password_spray', address, username)
+                    ORDER BY username SEPARATOR ', ') AS who
+FROM v_alert_details
+GROUP BY finding, severity;
+
+-- One flat table for Power BI: every login, plus its alert if it has one. A login
+-- that triggered two rules appears twice, so count logins with distinct log_id.
+CREATE OR REPLACE VIEW v_powerbi AS
+SELECT l.log_id, l.logged_at, DATE(l.logged_at) AS login_date, HOUR(l.logged_at) AS login_hour,
+       u.username, ip.address AS ip_address, ip.country, d.device_type,
+       l.outcome, l.source,
+       a.alert_id, a.finding, a.severity, a.details, a.incident_id, a.incident_status
+FROM login_logs l
+JOIN users u         ON u.user_id = l.user_id
+JOIN ip_addresses ip ON ip.ip_id = l.ip_id
+JOIN devices d       ON d.device_id = l.device_id
+LEFT JOIN (SELECT sa.log_id, v.* FROM v_alert_details v
+           JOIN security_alerts sa ON sa.alert_id = v.alert_id) a ON a.log_id = l.log_id;
+
+-- ---------------------------------------------------------------------------
 -- Stored procedures and triggers
 -- ---------------------------------------------------------------------------
 DROP PROCEDURE IF EXISTS generate_alerts;
