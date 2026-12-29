@@ -7,10 +7,7 @@ SET FOREIGN_KEY_CHECKS = 1;
 CREATE TABLE users (
   user_id     INT PRIMARY KEY,
   username    VARCHAR(50) NOT NULL UNIQUE,
-  department  VARCHAR(50) NOT NULL,
-  role        ENUM('employee', 'admin', 'analyst') NOT NULL DEFAULT 'employee',
-  home_country CHAR(2) NOT NULL,
-  is_active   BOOLEAN NOT NULL DEFAULT TRUE,
+  home_country CHAR(2) NOT NULL,              -- country the user logs in from most often
   -- 'c' = case-sensitive match; the default collation would otherwise accept 'Alice'.
   CONSTRAINT chk_username_format CHECK (REGEXP_LIKE(username, '^[a-z0-9_.]{3,50}$', 'c')),
   CONSTRAINT chk_home_country CHECK (REGEXP_LIKE(home_country, '^[A-Z]{2}$', 'c'))
@@ -18,10 +15,9 @@ CREATE TABLE users (
 
 CREATE TABLE devices (
   device_id   INT PRIMARY KEY,
-  user_id     INT NULL,                       -- NULL = unknown / unmanaged device
+  user_id     INT NULL,                       -- NULL = unknown device
   device_name VARCHAR(80) NOT NULL,
-  device_type ENUM('laptop', 'desktop', 'mobile', 'unknown') NOT NULL,
-  is_managed  BOOLEAN NOT NULL DEFAULT TRUE,
+  device_type ENUM('desktop', 'mobile', 'tablet', 'bot', 'unknown') NOT NULL,
   FOREIGN KEY (user_id) REFERENCES users(user_id)
 );
 
@@ -29,7 +25,7 @@ CREATE TABLE ip_addresses (
   ip_id       INT PRIMARY KEY,
   address     VARCHAR(45) NOT NULL UNIQUE,
   country     CHAR(2) NOT NULL,
-  is_internal BOOLEAN NOT NULL,
+  is_attack_ip BOOLEAN NOT NULL,              -- Kaggle: IP was in a known-attacker list
   CONSTRAINT chk_country_code CHECK (REGEXP_LIKE(country, '^[A-Z]{2}$', 'c'))
 );
 
@@ -40,7 +36,8 @@ CREATE TABLE login_logs (
   ip_id       INT NOT NULL,
   logged_at   DATETIME NOT NULL,
   outcome     ENUM('success', 'failure') NOT NULL,
-  failure_reason ENUM('bad_password', 'locked', 'mfa_failed') NULL,
+  failure_reason ENUM('bad_password', 'locked', 'not_recorded') NULL,
+  source      ENUM('kaggle', 'simulated') NOT NULL,
   FOREIGN KEY (user_id)   REFERENCES users(user_id),
   FOREIGN KEY (device_id) REFERENCES devices(device_id),
   FOREIGN KEY (ip_id)     REFERENCES ip_addresses(ip_id),
